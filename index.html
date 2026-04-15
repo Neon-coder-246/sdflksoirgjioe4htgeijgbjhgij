@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<title>RadioTwin v5.1</title>
+<title>RadioTwin v5.2</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 <style>
@@ -17,17 +17,13 @@
         position: relative;
     }
 
-    /* SOFT GLOW VISUALISER BACKGROUND */
     #visualiser {
         position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
+        top: 0; left: 0; right: 0; bottom: 0;
         background: radial-gradient(circle, rgba(30,144,255,0.15), rgba(0,0,0,0.9));
         filter: blur(60px);
         z-index: 0;
-        transition: transform 0.08s ease-out, opacity 0.2s ease-out;
+        transition: transform 0.08s ease-out;
     }
 
     #sidebar {
@@ -71,7 +67,6 @@
         background-repeat: no-repeat;
         background-position: center;
         opacity: 0.95;
-        transition: opacity 0.3s ease;
     }
 
     #cover {
@@ -82,7 +77,6 @@
         background-position: center;
         margin-bottom: 30px;
         background-color: #111;
-        transition: opacity 0.3s ease;
     }
 
     #title {
@@ -143,11 +137,18 @@
 <audio id="player" crossorigin="anonymous"></audio>
 
 <script>
-/* REAL STREAM URLS WITH FALLBACKS */
+/* AUTO-DETECT IF WE ARE IN MEDIAN OR GITHUB */
+const isSandbox = location.hostname.includes("github.io") ||
+                  navigator.userAgent.includes("wv") ||
+                  navigator.userAgent.includes("Median");
+
+/* CORS PROXY */
+const PROXY = "https://corsproxy.io/?";
+
+/* STREAMS */
 const RMF_STREAMS = [
     "https://rs1-krk2.rmfstream.pl/rmf_fm",
-    "https://rs2-krk2.rmfstream.pl/rmf_fm",
-    "https://rs3-krk2.rmfstream.pl/rmf_fm"
+    "https://rs2-krk2.rmfstream.pl/rmf_fm"
 ];
 
 const ZET_STREAMS = [
@@ -160,7 +161,7 @@ const ANTY_STREAMS = [
     "https://ant-waw-02.cdn.eurozet.pl/ant-waw.mp3"
 ];
 
-/* STATION LOGOS */
+/* LOGOS */
 const LOGOS = {
     RMF: "rmf.png",
     ZET: "zet.png",
@@ -179,10 +180,9 @@ const visualiser = document.getElementById("visualiser");
 player.volume = 1.0;
 
 let currentStation = null;
-let focusIndex = 0; // 0=RMF, 1=ZET, 2=ANTY
+let focusIndex = 0;
 let inControls = false;
 
-/* Focusable elements */
 const stationButtons = [
     document.getElementById("rmf"),
     document.getElementById("zet"),
@@ -194,7 +194,6 @@ const controlButtons = [
     document.getElementById("pauseBtn")
 ];
 
-/* Apply focus */
 function updateFocus() {
     stationButtons.forEach(btn => btn.classList.remove("focused"));
     controlButtons.forEach(btn => btn.classList.remove("focused"));
@@ -210,22 +209,24 @@ function updateFocus() {
 
 updateFocus();
 
-/* FALLBACK STREAM LOADER */
+/* STREAM LOADER WITH AUTO-PROXY */
 function playWithFallback(list, stationName) {
     let index = 0;
 
     function tryNext() {
         if (index >= list.length) {
-            if (stationName === "RMF") {
-                errorBox.textContent =
-                    "Can't fetch URLs (Tip: RMF FM blocks free VPNs like UrbanVPN. Use a real VPN set to Poland)";
-            } else {
-                errorBox.textContent = "Can't fetch URLs";
-            }
+            errorBox.textContent = "Can't fetch URLs";
             return;
         }
 
-        player.src = list[index];
+        let url = list[index];
+
+        if (isSandbox) {
+            url = PROXY + url;
+        }
+
+        player.src = url;
+
         player.play().catch(() => {
             index++;
             tryNext();
@@ -240,22 +241,20 @@ function loadStation(name, streams) {
     currentStation = name;
     errorBox.textContent = "";
     title.textContent = "Loading…";
-    artist.textContent = "";
 
     logo.style.backgroundImage = `url('${LOGOS[name]}')`;
-    logo.style.opacity = 1;
 
-    cover.style.backgroundImage = "none";
-    cover.style.opacity = 0;
+    if (name === "RMF" && !isSandbox) {
+        errorBox.textContent = "RMF FM requires a Poland VPN";
+    }
 
     playWithFallback(streams, name);
 }
 
-/* PLAYER STATE TEXT */
+/* PLAYER STATE */
 player.onplaying = () => title.textContent = "Playing";
 player.onpause = () => title.textContent = "Paused";
 player.onwaiting = () => title.textContent = "Loading…";
-player.oncanplay = () => title.textContent = "Playing";
 
 /* BUTTON ACTIONS */
 controlButtons[0].onclick = () => player.play();
@@ -266,20 +265,16 @@ stationButtons[0].onclick = () => loadStation("RMF", RMF_STREAMS);
 stationButtons[1].onclick = () => loadStation("ZET", ZET_STREAMS);
 stationButtons[2].onclick = () => loadStation("ANTY", ANTY_STREAMS);
 
-/* FIRE STICK REMOTE NAVIGATION */
+/* REMOTE NAVIGATION */
 document.addEventListener("keydown", (e) => {
-
     const code = e.keyCode;
     const key = e.key;
 
-    /* MEDIA PLAY/PAUSE BUTTON */
     if (code === 179) {
-        if (player.paused) player.play();
-        else player.pause();
+        player.paused ? player.play() : player.pause();
         return;
     }
 
-    /* BACK BUTTON */
     if (code === 8 || key === "Backspace") {
         inControls = false;
         focusIndex = 0;
@@ -287,7 +282,6 @@ document.addEventListener("keydown", (e) => {
         return;
     }
 
-    /* LEFT */
     if (code === 37 || key === "ArrowLeft") {
         if (inControls) {
             inControls = false;
@@ -297,7 +291,6 @@ document.addEventListener("keydown", (e) => {
         return;
     }
 
-    /* RIGHT */
     if (code === 39 || key === "ArrowRight") {
         if (!inControls) {
             inControls = true;
@@ -307,14 +300,12 @@ document.addEventListener("keydown", (e) => {
         return;
     }
 
-    /* UP */
     if (code === 38 || key === "ArrowUp") {
         focusIndex = Math.max(0, focusIndex - 1);
         updateFocus();
         return;
     }
 
-    /* DOWN */
     if (code === 40 || key === "ArrowDown") {
         if (!inControls) {
             focusIndex = Math.min(stationButtons.length - 1, focusIndex + 1);
@@ -325,17 +316,13 @@ document.addEventListener("keydown", (e) => {
         return;
     }
 
-    /* OK BUTTON */
     if (code === 13 || key === "Enter") {
-        if (!inControls) {
-            stationButtons[focusIndex].click();
-        } else {
-            controlButtons[focusIndex].click();
-        }
+        if (!inControls) stationButtons[focusIndex].click();
+        else controlButtons[focusIndex].click();
     }
 });
 
-/* SOFT GLOW VISUALISER */
+/* VISUALISER */
 let audioCtx = null;
 let analyser = null;
 let dataArray = null;
@@ -363,10 +350,9 @@ function animateVisualiser() {
 
     let bass = 0;
     for (let i = 0; i < 10; i++) bass += dataArray[i];
-    bass = bass / 10;
+    bass /= 10;
 
     const scale = 1 + (bass / 255) * 0.6;
-
     visualiser.style.transform = `scale(${scale})`;
 
     requestAnimationFrame(animateVisualiser);
