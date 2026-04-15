@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<title>RadioTwin v5.2</title>
+<title>RadioTwin v5.3</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 <style>
@@ -107,6 +107,14 @@
         font-size: 24px;
         margin-top: 20px;
     }
+
+    #version {
+        position: fixed;
+        bottom: 10px;
+        right: 10px;
+        opacity: 0.4;
+        font-size: 18px;
+    }
 </style>
 </head>
 
@@ -134,16 +142,36 @@
     <div id="error"></div>
 </div>
 
+<div id="version">RadioTwin v5.3</div>
+
 <audio id="player" crossorigin="anonymous"></audio>
 
 <script>
-/* AUTO-DETECT IF WE ARE IN MEDIAN OR GITHUB */
-const isSandbox = location.hostname.includes("github.io") ||
-                  navigator.userAgent.includes("wv") ||
-                  navigator.userAgent.includes("Median");
+/* FIX: Kill hidden audio elements (Median secret embed) */
+setInterval(() => {
+    document.querySelectorAll("audio").forEach(a => {
+        if (a !== player) {
+            a.pause();
+            a.src = "";
+        }
+    });
+}, 500);
 
-/* CORS PROXY */
-const PROXY = "https://corsproxy.io/?";
+/* FIX: MediaSession override */
+if ("mediaSession" in navigator) {
+    navigator.mediaSession.setActionHandler("play", () => player.play());
+    navigator.mediaSession.setActionHandler("pause", () => player.pause());
+    navigator.mediaSession.setActionHandler("stop", () => player.pause());
+}
+
+/* DETECT SANDBOX (Median / GitHub Pages) */
+const isSandbox =
+    location.hostname.includes("github.io") ||
+    location.hostname.includes("githubusercontent") ||
+    navigator.userAgent.includes("Median");
+
+/* WORKING AUDIO-CAPABLE PROXY */
+const PROXY = "https://api.allorigins.win/raw?url=";
 
 /* STREAMS */
 const RMF_STREAMS = [
@@ -209,7 +237,7 @@ function updateFocus() {
 
 updateFocus();
 
-/* STREAM LOADER WITH AUTO-PROXY */
+/* STREAM LOADER */
 function playWithFallback(list, stationName) {
     let index = 0;
 
